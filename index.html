@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#243746">
+<link rel="manifest" href="manifest.json">
+<title>Ufficio Tecnico</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1d2935;background:#f4f6f8}
+*{box-sizing:border-box}body{margin:0}header{background:#243746;color:white;padding:22px 18px 18px}header h1{font-size:23px;margin:0 0 5px}header p{margin:0;color:#d5e0e7;font-size:13px}
+main{max-width:900px;margin:auto;padding:16px 14px 36px}.nav,.tabs{display:flex;gap:8px;overflow:auto;margin-bottom:14px}
+button,.btn{border:0;border-radius:10px;padding:11px 13px;font-size:14px;font-weight:600;background:#e2e8ed;color:#243746;cursor:pointer}
+button.primary{background:#243746;color:#fff}.nav button.active,.tabs button.active{background:#2f6478;color:#fff}
+.panel{background:#fff;border:1px solid #e1e6ea;border-radius:15px;padding:15px;margin-bottom:14px;box-shadow:0 2px 8px #13202a08}
+.panel h2{font-size:18px;margin:0 0 12px}.muted{color:#687783;font-size:13px}.list{display:grid;gap:9px}.item{border:1px solid #e1e6ea;border-radius:12px;padding:12px}.item strong{display:block;margin-bottom:5px}.item .meta{font-size:12px;color:#657580;margin-top:5px}.item-actions{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.item-actions button{padding:7px 9px;font-size:12px}
+label{display:block;font-size:13px;font-weight:650;margin:11px 0 5px}input,select,textarea{width:100%;font:inherit;padding:11px;border:1px solid #cbd5dc;border-radius:9px;background:white;color:#1d2935}textarea{min-height:75px;resize:vertical}.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.wide{grid-column:1/-1}.form-actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.hidden{display:none!important}.empty{padding:20px;text-align:center;color:#75828b;border:1px dashed #cbd5dc;border-radius:12px}.badge{display:inline-block;background:#edf2f5;border-radius:20px;padding:4px 8px;font-size:11px;margin-right:5px}.warning{background:#fff7e8;color:#7b5819;padding:11px;border-radius:10px;font-size:12px;margin-top:12px}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}.nav button,.tabs button{white-space:nowrap}main{padding:12px}.panel{padding:13px}}
+</style>
+</head>
+<body>
+<header><h1>Ufficio Tecnico</h1><p>Progetti, attività, interventi e riunioni</p></header>
+<main>
+<div class="nav" id="mainNav">
+<button class="active" data-page="oggi">Oggi</button><button data-page="progetti">Progetti</button><button data-page="attivita">Attività</button><button data-page="interventi">Interventi</button><button data-page="riunioni">Riunioni</button><button data-page="archivi">Archivi</button>
+</div>
+<section id="app"></section>
+<div class="warning">Prima versione di prova: i dati sono salvati in questo browser su questo dispositivo. Non c'è ancora sincronizzazione cloud. Esporta regolarmente un backup dalla sezione Archivi.</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const today=()=>new Date().toLocaleDateString('en-CA');
+const fresh=()=>({projects:[],tasks:[],interventions:[],meetings:[],suppliers:[],departments:["Materie prime","Presse","Smalteria","Forni","Rettifica","Scista"]});
+let db;
+try{db=JSON.parse(localStorage.getItem('ufficioTecnicoData'))||fresh()}catch{db=fresh()}
+let page='oggi',tab='attivita',editing=null;
+function save(){localStorage.setItem('ufficioTecnicoData',JSON.stringify(db))}
+function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function opts(arr,selected,emptyLabel='Nessuno'){return `<option value="">${emptyLabel}</option>`+arr.map(x=>`<option value="${esc(x.id||x)}" ${(x.id||x)===selected?'selected':''}>${esc(x.name||x)}</option>`).join('')}
+function projectName(id){return db.projects.find(x=>x.id===id)?.name||'Nessun progetto'}
+function supplierName(id){return db.suppliers.find(x=>x.id===id)?.name||'Nessun fornitore'}
+function id(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function btn(label,action,primary=false){return `<button class="${primary?'primary':''}" data-action="${action}">${label}</button>`}
+function itemCard(x,type){let meta=[];if(x.projectId)meta.push(projectName(x.projectId));if(x.department)meta.push(x.department);if(x.supplierId)meta.push(supplierName(x.supplierId));if(x.date)meta.push(x.date);if(x.start)meta.push(x.start+(x.end?' → '+x.end:''));if(x.time)meta.push(x.time+(x.endTime?'–'+x.endTime:''));if(x.status)meta.push(x.status);return `<div class="item"><strong>${esc(x.name||x.title)}</strong><div>${meta.map(m=>`<span class="badge">${esc(m)}</span>`).join('')}</div>${x.notes?`<p class="muted">${esc(x.notes)}</p>`:''}<div class="item-actions">${btn('Modifica',`edit:${type}:${x.id}`)}${btn('Elimina',`delete:${type}:${x.id}`)}</div></div>`}
+function listOrEmpty(arr,type){return arr.length?`<div class="list">${arr.map(x=>itemCard(x,type)).join('')}</div>`:`<div class="empty">Nessun elemento da mostrare.</div>`}
+function selectProject(value=''){return `<label>Progetto (facoltativo)</label><select name="projectId">${opts(db.projects,value,'Nessun progetto')}</select><button type="button" data-action="quickproject" style="margin-top:7px">+ Crea nuovo progetto</button>`}
+function selectSupplier(value=''){return `<label>Fornitore (facoltativo)</label><select name="supplierId">${opts(db.suppliers,value,'Nessun fornitore')}</select><button type="button" data-action="quicksupplier" style="margin-top:7px">+ Crea nuovo fornitore</button>`}
+function form(type,x={}){const isProject=type==='projects',isTask=type==='tasks',isInter=type==='interventions',isMeet=type==='meetings';let title=isProject?'Progetto':isTask?'Attività':isInter?'Intervento':'Riunione';
+let html=`<div class="panel"><h2>${x.id?'Modifica':'Nuovo'} ${title.toLowerCase()}</h2><form id="editForm" data-type="${type}" data-id="${x.id||''}"><div class="grid">`;
+html+=`<div class="wide"><label>${isMeet?'Titolo':'Nome'}</label><input name="name" required value="${esc(x.name||x.title||'')}" placeholder="${isMeet?'Titolo riunione':'Nome'}"></div>`;
+if(isProject){html+=`<div><label>Stato</label><select name="status">${['In corso','Sospeso','Chiuso'].map(v=>`<option ${x.status===v?'selected':''}>${v}</option>`).join('')}</select></div><div><label>Reparto</label><select name="department">${opts(db.departments,x.department,'Nessun reparto')}</select></div>`}
+else {html+=`<div class="wide">${selectProject(x.projectId||'')}</div>`}
+if(isTask){html+=`<div><label>Data inizio</label><input type="date" name="start" value="${x.start||x.date||today()}"></div><div><label>Data fine / scadenza</label><input type="date" name="end" value="${x.end||x.date||today()}"></div><div><label>Stato</label><select name="status">${['Da fare','In corso','Sospesa','Completata'].map(v=>`<option ${x.status===v?'selected':''}>${v}</option>`).join('')}</select></div><div><label>Reparto</label><select name="department">${opts(db.departments,x.department,'Nessun reparto')}</select></div>`}
+if(isInter){html+=`<div><label>Reparto</label><select name="department">${opts(db.departments,x.department,'Nessun reparto')}</select></div><div><label>Stato</label><select name="status">${['Da iniziare','In corso','Sospeso','Completato'].map(v=>`<option ${x.status===v?'selected':''}>${v}</option>`).join('')}</select></div><div><label>Data inizio</label><input type="date" name="start" required value="${x.start||today()}"></div><div><label>Data fine</label><input type="date" name="end" value="${x.end||today()}"></div><div class="wide">${selectSupplier(x.supplierId||'')}</div>`}
+if(isMeet){html+=`<div><label>Data</label><input type="date" name="date" required value="${x.date||today()}"></div><div><label>Ora inizio</label><input type="time" name="time" required value="${x.time||'14:30'}"></div><div><label>Ora fine (facoltativa)</label><input type="time" name="endTime" value="${x.endTime||''}"></div><div><label>Partecipanti (facoltativo)</label><input name="participants" value="${esc(x.participants||'')}"></div>`}
+if(isProject){html+=`<div class="wide">${selectSupplier(x.supplierId||'')}</div>`}
+html+=`<div class="wide"><label>Note</label><textarea name="notes">${esc(x.notes||'')}</textarea></div></div><div class="form-actions"><button class="primary" type="submit">Salva</button><button type="button" data-action="cancel">Annulla</button></div></form></div>`;
+return html}
+function render(){
+const app=$('#app');document.querySelectorAll('#mainNav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+if(page==='oggi'){let date=today();let tasks=db.tasks.filter(x=>(x.start||x.date||'')<=date&&(x.end||x.date||'')>=date&&x.status!=='Completata');let ints=db.interventions.filter(x=>x.status==='In corso'&&x.start<=date&&(!x.end||x.end>=date));let meets=db.meetings.filter(x=>x.date===date).sort((a,b)=>(a.time||'').localeCompare(b.time||''));let data={attivita:tasks,interventi:ints,riunioni:meets};app.innerHTML=`<div class="panel"><h2>Oggi · ${new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}</h2><div class="tabs">${[['attivita','Attività'],['interventi','Interventi'],['riunioni','Riunioni']].map(([k,v])=>`<button data-tab="${k}" class="${tab===k?'active':''}">${v} (${data[k].length})</button>`).join('')}</div>${listOrEmpty(data[tab],tab==='attivita'?'tasks':tab==='interventi'?'interventions':'meetings')}</div>`;return}
+if(page==='archivi'){app.innerHTML=`<div class="panel"><h2>Archivi</h2><p class="muted">Esporta i dati per creare una copia di sicurezza oppure importa un backup JSON.</p><div class="form-actions"><button class="primary" data-action="export">Esporta backup</button><label class="btn">Importa backup JSON<input id="importFile" type="file" accept="application/json" style="display:none"></label></div><h2 style="margin-top:20px">Fornitori</h2>${listOrEmpty(db.suppliers,'suppliers')}<div class="form-actions">${btn('+ Nuovo fornitore','new:suppliers',true)}</div><h2 style="margin-top:20px">Reparti</h2>${db.departments.map(d=>`<span class="badge">${esc(d)}</span>`).join(' ')}<div class="form-actions">${btn('+ Aggiungi reparto','new:department')}</div></div>`;return}
+let map={progetti:['projects','Progetti'],attivita:['tasks','Attività'],interventi:['interventions','Interventi'],riunioni:['meetings','Riunioni']};let [type,title]=map[page];app.innerHTML=`<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>${title}</h2>${btn('+ Nuovo',`new:${type}`,true)}</div>${listOrEmpty(db[type],type)}</div>`;
+}
+function edit(type,idVal){editing={type,id:idVal};let map={projects:'progetti',tasks:'attivita',interventions:'interventi',meetings:'riunioni'};page=map[type];render();$('#app').insertAdjacentHTML('afterbegin',form(type,db[type].find(x=>x.id===idVal)||{}));window.scrollTo(0,0)}
+function create(type){if(type==='suppliers'){let name=prompt('Nome del nuovo fornitore');if(name?.trim()){if(db.suppliers.some(x=>x.name.toLowerCase()===name.trim().toLowerCase()))return alert('Questo fornitore esiste già.');db.suppliers.push({id:id(),name:name.trim()});save();render()}return}if(type==='department'){let name=prompt('Nome del nuovo reparto');if(name?.trim()&&!db.departments.includes(name.trim())){db.departments.push(name.trim());save();render()}return}edit(type,null)}
+document.addEventListener('click',e=>{
+let nav=e.target.closest('[data-page]');if(nav){page=nav.dataset.page;render();return}
+let tb=e.target.closest('[data-tab]');if(tb){tab=tb.dataset.tab;render();return}
+let b=e.target.closest('[data-action]');if(!b)return;let a=b.dataset.action;
+if(a==='cancel'){render();return}
+if(a.startsWith('new:')){create(a.split(':')[1]);return}
+if(a.startsWith('edit:')){let [,t,i]=a.split(':');edit(t,i);return}
+if(a.startsWith('delete:')){let [,t,i]=a.split(':');if(confirm('Eliminare questo elemento?')){db[t]=db[t].filter(x=>x.id!==i);save();render()}return}
+if(a==='quickproject'){let name=prompt('Nome del nuovo progetto');if(name?.trim()){if(db.projects.some(x=>x.name.toLowerCase()===name.trim().toLowerCase()))return alert('Progetto già esistente.');let p={id:id(),name:name.trim(),status:'In corso'};db.projects.push(p);save();let s=$('#editForm select[name="projectId"]');if(s){s.insertAdjacentHTML('beforeend',`<option value="${p.id}">${esc(p.name)}</option>`);s.value=p.id}}return}
+if(a==='quicksupplier'){let name=prompt('Nome del nuovo fornitore');if(name?.trim()){if(db.suppliers.some(x=>x.name.toLowerCase()===name.trim().toLowerCase()))return alert('Fornitore già esistente.');let s={id:id(),name:name.trim()};db.suppliers.push(s);save();let el=$('#editForm select[name="supplierId"]');if(el){el.insertAdjacentHTML('beforeend',`<option value="${s.id}">${esc(s.name)}</option>`);el.value=s.id}}return}
+if(a==='export'){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='backup-ufficio-tecnico.json';link.click();URL.revokeObjectURL(url)}
+});
+document.addEventListener('submit',e=>{if(e.target.id!=='editForm')return;e.preventDefault();let f=e.target,type=f.dataset.type,formData=new FormData(f),x=Object.fromEntries(formData.entries());if(type==='meetings'&&!x.endTime&&x.time){let [h,m]=x.time.split(':').map(Number),d=new Date(2000,0,1,h,m+60);x.endTime=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}x.id=f.dataset.id||id();if(type==='projects')x.title=x.name;if(type==='meetings')x.title=x.name;let index=db[type].findIndex(y=>y.id===x.id);if(index>=0)db[type][index]=x;else db[type].push(x);save();render()});
+document.addEventListener('change',e=>{if(e.target.id==='importFile'&&e.target.files[0]){let r=new FileReader();r.onload=()=>{try{let imported=JSON.parse(r.result);if(confirm('Sostituire gli archivi attuali con il backup importato?')){db={...fresh(),...imported};save();render()}}catch{alert('File non valido')}};r.readAsText(e.target.files[0])}});
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+render();
+</script>
+</body>
+</html>
